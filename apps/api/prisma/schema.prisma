@@ -9,11 +9,13 @@ datasource db {
 
 model User {
   id           String                  @id @default(cuid())
-  email       String                   @unique
-  mfaSecret   String?                  // TOTP secret for MFA
-  mfaEnabled  Boolean                  @default(false)
-  createdAt   DateTime                 @default(now())
-  wallets     Wallet[]
+  email        String                  @unique
+  platformRole PlatformRole            @default(user)
+  mfaSecret    String?                 // TOTP secret for MFA
+  mfaEnabled   Boolean                 @default(false)
+  createdAt    DateTime                @default(now())
+  wallets      Wallet[]
+  workspaces   Workspace[]
   exportJobs  ExportJob[]
   webhooks    Webhook[]
   notifyPrefs NotificationPreference?
@@ -847,5 +849,110 @@ model RefreshTokenHistory {
   @@index([familyId])
   @@index([jti])
   @@index([userId])
+}
+
+enum PlatformRole {
+  user
+  secops
+  platform_admin
+}
+
+enum IncidentStatus {
+  open
+  investigating
+  mitigated
+  resolved
+}
+
+enum IncidentSeverity {
+  low
+  medium
+  high
+  critical
+}
+
+model Incident {
+  id           String                  @id @default(cuid())
+  title        String
+  description  String
+  status       IncidentStatus          @default(open)
+  severity     IncidentSeverity        @default(medium)
+  slaMinutes   Int                     @default(60)
+  assigneeId   String?
+  createdById  String
+  resolvedAt   DateTime?
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+  timeline     IncidentTimelineEntry[]
+
+  @@index([status, severity])
+  @@index([assigneeId])
+}
+
+model IncidentTimelineEntry {
+  id         String          @id @default(cuid())
+  incidentId String
+  incident   Incident        @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  authorId   String
+  action     String
+  note       String
+  fromStatus IncidentStatus?
+  toStatus   IncidentStatus?
+  createdAt  DateTime        @default(now())
+
+  @@index([incidentId, createdAt])
+}
+
+model PlatformAuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actorRole String
+  action    String
+  targetId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([action])
+}
+
+model Workspace {
+  id            String                        @id @default(cuid())
+  name          String
+  slug          String                        @unique
+  ownerId       String
+  owner         User                          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  subscriptions WorkspaceWalletSubscription[]
+  createdAt     DateTime                      @default(now())
+  updatedAt     DateTime                      @updatedAt
+
+  @@index([ownerId])
+}
+
+model MonitoredAddress {
+  id            String                        @id @default(cuid())
+  publicKey     String                        @unique
+  lastCursor    String?
+  lastSyncedAt  DateTime?
+  subscriptions WorkspaceWalletSubscription[]
+  createdAt     DateTime                      @default(now())
+  updatedAt     DateTime                      @updatedAt
+}
+
+model WorkspaceWalletSubscription {
+  id                 String           @id @default(cuid())
+  workspaceId        String
+  workspace          Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  monitoredAddressId String
+  monitoredAddress   MonitoredAddress @relation(fields: [monitoredAddressId], references: [id], onDelete: Cascade)
+  publicKey          String
+  label              String?
+  tags               String[]         @default([])
+  alertRuleIds       String[]         @default([])
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  @@unique([workspaceId, publicKey])
+  @@index([publicKey])
 }
 

@@ -24,6 +24,17 @@ const NAV_ITEMS = [
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { data: session } = useSession();
+  const platformRole = (session?.user as { platformRole?: string } | undefined)?.platformRole;
+  const navItems = useMemo(
+    () =>
+      platformRole === 'secops' || platformRole === 'platform_admin'
+        ? [
+            ...NAV_ITEMS,
+            { href: '/internal/incidents', label: 'SecOps Incidents', match: '/internal/incidents' },
+          ]
+        : NAV_ITEMS,
+    [platformRole],
+  );
   const pathname = usePathname();
   const router = useRouter();
 
@@ -190,7 +201,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {
             id: 'navigation',
             label: 'Navigation',
-            items: NAV_ITEMS.map((item) => ({
+            items: navItems.map((item) => ({
               id: `nav-${item.match.slice(1)}`,
               label: item.label,
               keywords: [item.label.toLowerCase(), item.match],
@@ -228,6 +239,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 /** Memoized auth header builder sourced from the NextAuth session. */
 function useSessionHeaders() {
   const { data: session } = useSession();
+  const platformRole = (session?.user as { platformRole?: string } | undefined)?.platformRole;
+  const navItems = useMemo(
+    () =>
+      platformRole === 'secops' || platformRole === 'platform_admin'
+        ? [
+            ...NAV_ITEMS,
+            { href: '/internal/incidents', label: 'SecOps Incidents', match: '/internal/incidents' },
+          ]
+        : NAV_ITEMS,
+    [platformRole],
+  );
   return () => {
     const headers: Record<string, string> = {};
     const accessToken = session?.accessToken;
