@@ -217,3 +217,33 @@ export type RefreshSession = Prisma.RefreshSessionModel
  * 
  */
 export type RefreshTokenHistory = Prisma.RefreshTokenHistoryModel
+/**
+ * Model Incident
+ * 
+ */
+export type Incident = Prisma.IncidentModel
+/**
+ * Model IncidentTimelineEntry
+ * 
+ */
+export type IncidentTimelineEntry = Prisma.IncidentTimelineEntryModel
+/**
+ * Model PlatformAuditLog
+ * 
+ */
+export type PlatformAuditLog = Prisma.PlatformAuditLogModel
+/**
+ * Model Workspace
+ * 
+ */
+export type Workspace = Prisma.WorkspaceModel
+/**
+ * Model MonitoredAddress
+ * 
+ */
+export type MonitoredAddress = Prisma.MonitoredAddressModel
+/**
+ * Model WorkspaceWalletSubscription
+ * 
+ */
+export type WorkspaceWalletSubscription = Prisma.WorkspaceWalletSubscriptionModel

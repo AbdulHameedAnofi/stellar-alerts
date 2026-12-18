@@ -90,7 +90,13 @@ export const ModelName = {
   DeadLetterAudit: 'DeadLetterAudit',
   MfaRecoveryCode: 'MfaRecoveryCode',
   RefreshSession: 'RefreshSession',
-  RefreshTokenHistory: 'RefreshTokenHistory'
+  RefreshTokenHistory: 'RefreshTokenHistory',
+  Incident: 'Incident',
+  IncidentTimelineEntry: 'IncidentTimelineEntry',
+  PlatformAuditLog: 'PlatformAuditLog',
+  Workspace: 'Workspace',
+  MonitoredAddress: 'MonitoredAddress',
+  WorkspaceWalletSubscription: 'WorkspaceWalletSubscription'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -112,6 +118,7 @@ export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof
 export const UserScalarFieldEnum = {
   id: 'id',
   email: 'email',
+  platformRole: 'platformRole',
   mfaSecret: 'mfaSecret',
   mfaEnabled: 'mfaEnabled',
   createdAt: 'createdAt'
@@ -721,6 +728,89 @@ export const RefreshTokenHistoryScalarFieldEnum = {
 } as const
 
 export type RefreshTokenHistoryScalarFieldEnum = (typeof RefreshTokenHistoryScalarFieldEnum)[keyof typeof RefreshTokenHistoryScalarFieldEnum]
+
+
+export const IncidentScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  description: 'description',
+  status: 'status',
+  severity: 'severity',
+  slaMinutes: 'slaMinutes',
+  assigneeId: 'assigneeId',
+  createdById: 'createdById',
+  resolvedAt: 'resolvedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type IncidentScalarFieldEnum = (typeof IncidentScalarFieldEnum)[keyof typeof IncidentScalarFieldEnum]
+
+
+export const IncidentTimelineEntryScalarFieldEnum = {
+  id: 'id',
+  incidentId: 'incidentId',
+  authorId: 'authorId',
+  action: 'action',
+  note: 'note',
+  fromStatus: 'fromStatus',
+  toStatus: 'toStatus',
+  createdAt: 'createdAt'
+} as const
+
+export type IncidentTimelineEntryScalarFieldEnum = (typeof IncidentTimelineEntryScalarFieldEnum)[keyof typeof IncidentTimelineEntryScalarFieldEnum]
+
+
+export const PlatformAuditLogScalarFieldEnum = {
+  id: 'id',
+  actorId: 'actorId',
+  actorRole: 'actorRole',
+  action: 'action',
+  targetId: 'targetId',
+  metadata: 'metadata',
+  createdAt: 'createdAt'
+} as const
+
+export type PlatformAuditLogScalarFieldEnum = (typeof PlatformAuditLogScalarFieldEnum)[keyof typeof PlatformAuditLogScalarFieldEnum]
+
+
+export const WorkspaceScalarFieldEnum = {
+  id: 'id',
+  name: 'name',
+  slug: 'slug',
+  ownerId: 'ownerId',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WorkspaceScalarFieldEnum = (typeof WorkspaceScalarFieldEnum)[keyof typeof WorkspaceScalarFieldEnum]
+
+
+export const MonitoredAddressScalarFieldEnum = {
+  id: 'id',
+  publicKey: 'publicKey',
+  lastCursor: 'lastCursor',
+  lastSyncedAt: 'lastSyncedAt',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type MonitoredAddressScalarFieldEnum = (typeof MonitoredAddressScalarFieldEnum)[keyof typeof MonitoredAddressScalarFieldEnum]
+
+
+export const WorkspaceWalletSubscriptionScalarFieldEnum = {
+  id: 'id',
+  workspaceId: 'workspaceId',
+  monitoredAddressId: 'monitoredAddressId',
+  publicKey: 'publicKey',
+  label: 'label',
+  tags: 'tags',
+  alertRuleIds: 'alertRuleIds',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type WorkspaceWalletSubscriptionScalarFieldEnum = (typeof WorkspaceWalletSubscriptionScalarFieldEnum)[keyof typeof WorkspaceWalletSubscriptionScalarFieldEnum]
 
 
 export const SortOrder = {
