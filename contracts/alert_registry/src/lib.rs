@@ -1,10 +1,17 @@
 #![no_std]
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, Address,
-    Env, String, Symbol, Vec,
+    BytesN, Env, String, Symbol, Vec,
 };
 
-const REGISTRATION_KEY: Symbol = symbol_short!("REGISTERED");
+mod storage;
+use storage::{
+    extend_rule_ttl, get_workspace_admin, get_workspace_rule as load_workspace_rule,
+    is_workspace_operator, remove_workspace_operator, remove_workspace_rule, set_workspace_admin,
+    set_workspace_operator, set_workspace_rule, WorkspaceRule,
+};
+
+const REGISTRATION_KEY: Symbol = symbol_short!("REG_LIST");
 const ADMIN_KEY: Symbol = symbol_short!("ADMIN");
 const CONFIG_KEY: Symbol = symbol_short!("CONFIG");
 const WALLETS_KEY: Symbol = symbol_short!("WALLETS");
@@ -12,6 +19,8 @@ const SUBS_KEY: Symbol = symbol_short!("SUBS");
 const WALLET_REG_KEY: Symbol = symbol_short!("WALREG");
 const SUB_EVT_KEY: Symbol = symbol_short!("SUB");
 const UNSUB_EVT_KEY: Symbol = symbol_short!("UNSUB");
+const RULE_REG_EVT_KEY: Symbol = symbol_short!("RULE_REG");
+const RULE_REV_EVT_KEY: Symbol = symbol_short!("RULE_REV");
 
 /// An alert subscription binding a registered wallet to a delivery channel
 /// (e.g. "discord", "slack", "telegram", "webhook") and its target.
@@ -33,6 +42,9 @@ pub enum Error {
     NotInitialized = 3,
     WalletNotRegistered = 4,
     SubscriptionNotFound = 5,
+    WorkspaceAlreadyInitialized = 6,
+    WorkspaceNotInitialized = 7,
+    RuleNotFound = 8,
 }
 
 #[contract]
@@ -50,53 +62,44 @@ impl AlertRegistryContract {
         Ok(())
     }
 
-    /// Returns the current registered admin address if set.
+    /// Retrieves the current contract governance admin.
     pub fn get_admin(env: Env) -> Option<Address> {
         env.storage().instance().get(&ADMIN_KEY)
     }
 
-    /// Updates the admin governance address. Only authorized by the current admin.
-    pub fn set_admin(env: Env, admin: Address, new_admin: Address) -> Result<(), Error> {
-        admin.require_auth();
-
+    /// Transfers governance admin rights to a new address (Admin only).
+    pub fn set_admin(env: Env, admin: Address, new_admin: Address) {
         let current_admin: Address = env
             .storage()
             .instance()
             .get(&ADMIN_KEY)
-            .ok_or(Error::NotInitialized)?;
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotInitialized));
 
         if admin != current_admin {
             panic_with_error!(&env, Error::Unauthorized);
         }
+        admin.require_auth();
 
         env.storage().instance().set(&ADMIN_KEY, &new_admin);
-        Ok(())
     }
 
-    /// Updates a contract configuration parameter (admin governance).
-    pub fn update_config(
-        env: Env,
-        admin: Address,
-        key: Symbol,
-        value: String,
-    ) -> Result<(), Error> {
-        admin.require_auth();
-
+    /// Updates a global system configuration parameter (Admin only).
+    pub fn update_config(env: Env, admin: Address, key: Symbol, value: String) {
         let current_admin: Address = env
             .storage()
             .instance()
             .get(&ADMIN_KEY)
-            .ok_or(Error::NotInitialized)?;
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotInitialized));
 
         if admin != current_admin {
             panic_with_error!(&env, Error::Unauthorized);
         }
+        admin.require_auth();
 
         env.storage().instance().set(&(CONFIG_KEY, key), &value);
-        Ok(())
     }
 
-    /// Retrieves a contract configuration parameter by symbol key.
+    /// Queries a global system configuration parameter.
     pub fn get_config(env: Env, key: Symbol) -> Option<String> {
         env.storage().instance().get(&(CONFIG_KEY, key))
     }
@@ -199,6 +202,128 @@ impl AlertRegistryContract {
         channel: Symbol,
     ) -> Option<AlertSubscription> {
         env.storage().instance().get(&(SUBS_KEY, user, wallet, channel))
+    }
+
+    /// Initializes a multi-tenant workspace namespace with a workspace admin.
+    pub fn init_workspace(
+        env: Env,
+        workspace_id: BytesN<32>,
+        admin: Address,
+    ) -> Result<(), Error> {
+        if get_workspace_admin(&env, &workspace_id).is_some() {
+            return Err(Error::WorkspaceAlreadyInitialized);
+        }
+        admin.require_auth();
+        set_workspace_admin(&env, &workspace_id, &admin);
+        Ok(())
+    }
+
+    /// Grants operator permissions within a workspace namespace (Workspace admin only).
+    pub fn grant_operator(
+        env: Env,
+        workspace_id: BytesN<32>,
+        admin: Address,
+        operator: Address,
+    ) -> Result<(), Error> {
+        let ws_admin = get_workspace_admin(&env, &workspace_id)
+            .ok_or(Error::WorkspaceNotInitialized)?;
+        if admin != ws_admin {
+            return Err(Error::Unauthorized);
+        }
+        admin.require_auth();
+        set_workspace_operator(&env, &workspace_id, &operator);
+        Ok(())
+    }
+
+    /// Revokes operator permissions within a workspace namespace (Workspace admin only).
+    pub fn revoke_operator(
+        env: Env,
+        workspace_id: BytesN<32>,
+        admin: Address,
+        operator: Address,
+    ) -> Result<(), Error> {
+        let ws_admin = get_workspace_admin(&env, &workspace_id)
+            .ok_or(Error::WorkspaceNotInitialized)?;
+        if admin != ws_admin {
+            return Err(Error::Unauthorized);
+        }
+        admin.require_auth();
+        remove_workspace_operator(&env, &workspace_id, &operator);
+        Ok(())
+    }
+
+    /// Registers or updates an alert rule inside an isolated workspace namespace.
+    pub fn register_workspace_rule(
+        env: Env,
+        workspace_id: BytesN<32>,
+        caller: Address,
+        rule_id: u64,
+        rule_hash: BytesN<32>,
+    ) -> Result<(), Error> {
+        let ws_admin = get_workspace_admin(&env, &workspace_id)
+            .ok_or(Error::WorkspaceNotInitialized)?;
+        if caller != ws_admin && !is_workspace_operator(&env, &workspace_id, &caller) {
+            return Err(Error::Unauthorized);
+        }
+        caller.require_auth();
+
+        let rule = WorkspaceRule {
+            workspace_id: workspace_id.clone(),
+            rule_id,
+            rule_hash: rule_hash.clone(),
+            enabled: true,
+            created_by: caller,
+        };
+        set_workspace_rule(&env, &rule);
+
+        env.events()
+            .publish((RULE_REG_EVT_KEY, workspace_id, rule_id), rule_hash);
+        Ok(())
+    }
+
+    /// Revokes an alert rule inside an isolated workspace namespace.
+    pub fn revoke_workspace_rule(
+        env: Env,
+        workspace_id: BytesN<32>,
+        caller: Address,
+        rule_id: u64,
+    ) -> Result<(), Error> {
+        let ws_admin = get_workspace_admin(&env, &workspace_id)
+            .ok_or(Error::WorkspaceNotInitialized)?;
+        if caller != ws_admin && !is_workspace_operator(&env, &workspace_id, &caller) {
+            return Err(Error::Unauthorized);
+        }
+        caller.require_auth();
+
+        if load_workspace_rule(&env, &workspace_id, rule_id).is_none() {
+            return Err(Error::RuleNotFound);
+        }
+        remove_workspace_rule(&env, &workspace_id, rule_id);
+
+        env.events()
+            .publish((RULE_REV_EVT_KEY, workspace_id, rule_id), true);
+        Ok(())
+    }
+
+    /// Extends the persistent TTL of a stored workspace rule.
+    pub fn touch_workspace_rule(
+        env: Env,
+        workspace_id: BytesN<32>,
+        rule_id: u64,
+    ) -> Result<(), Error> {
+        if !extend_rule_ttl(&env, &workspace_id, rule_id) {
+            return Err(Error::RuleNotFound);
+        }
+        Ok(())
+    }
+
+    /// Reads a workspace rule from persistent storage.
+    pub fn get_workspace_rule(
+        env: Env,
+        workspace_id: BytesN<32>,
+        rule_id: u64,
+    ) -> Option<WorkspaceRule> {
+        load_workspace_rule(&env, &workspace_id, rule_id)
     }
 }
 
@@ -387,5 +512,59 @@ mod test {
         let wallet = Address::generate(&env);
 
         client.register_wallet(&user, &wallet);
+    }
+
+    #[test]
+    fn test_workspace_namespace_isolation_and_operator_delegation() {
+        let env = Env::default();
+        env.mock_all_auths();
+
+        let contract_id = env.register_contract(None, AlertRegistryContract);
+        let client = AlertRegistryContractClient::new(&env, &contract_id);
+
+        let ws_a = BytesN::from_array(&env, &[1u8; 32]);
+        let ws_b = BytesN::from_array(&env, &[2u8; 32]);
+        let admin_a = Address::generate(&env);
+        let admin_b = Address::generate(&env);
+        let op_a = Address::generate(&env);
+        let outsider = Address::generate(&env);
+
+        client.init_workspace(&ws_a, &admin_a);
+        client.init_workspace(&ws_b, &admin_b);
+
+        // Unauthorized caller cannot register in ws_a
+        let hash_1 = BytesN::from_array(&env, &[9u8; 32]);
+        assert_eq!(
+            client.try_register_workspace_rule(&ws_a, &outsider, &1u64, &hash_1),
+            Err(Ok(Error::Unauthorized))
+        );
+
+        // Operator delegation works for ws_a, isolated from ws_b
+        client.grant_operator(&ws_a, &admin_a, &op_a);
+        client.register_workspace_rule(&ws_a, &op_a, &42u64, &hash_1);
+        assert_eq!(
+            client.try_register_workspace_rule(&ws_b, &op_a, &42u64, &hash_1),
+            Err(Ok(Error::Unauthorized))
+        );
+
+        let stored_a = client.get_workspace_rule(&ws_a, &42u64).unwrap();
+        assert_eq!(stored_a.rule_hash, hash_1);
+        assert_eq!(client.get_workspace_rule(&ws_b, &42u64), None);
+
+        // TTL extension works for existing rule and errors for missing rule
+        client.touch_workspace_rule(&ws_a, &42u64);
+        assert_eq!(
+            client.try_touch_workspace_rule(&ws_b, &42u64),
+            Err(Ok(Error::RuleNotFound))
+        );
+
+        // Revoking operator blocks further writes, while admin can revoke rule
+        client.revoke_operator(&ws_a, &admin_a, &op_a);
+        assert_eq!(
+            client.try_register_workspace_rule(&ws_a, &op_a, &43u64, &hash_1),
+            Err(Ok(Error::Unauthorized))
+        );
+        client.revoke_workspace_rule(&ws_a, &admin_a, &42u64);
+        assert_eq!(client.get_workspace_rule(&ws_a, &42u64), None);
     }
 }
